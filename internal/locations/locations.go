@@ -114,3 +114,22 @@ func pad4(s string) string {
 	}
 	return strings.Repeat("0", 4-len(s)) + s
 }
+
+// Cities are the royal cities (plus Brecilien) a market order can belong to.
+var Cities = []string{"Thetford", "Lymhurst", "Bridgewatch", "Caerleon", "Martlock", "Fort Sterling", "Brecilien"}
+
+// City returns the city a raw location id belongs to ("Caerleon" for the city
+// itself, its market, bank or portal; "Brecilien" for its districts). ok is
+// false for locations that are not in a city (islands, unknown ids).
+func City(raw string) (string, bool) {
+	name, found := Resolve(raw)
+	if !found {
+		return "", false
+	}
+	for _, c := range Cities {
+		if name == c || strings.HasPrefix(name, c+" ") {
+			return c, true
+		}
+	}
+	return "", false
+}

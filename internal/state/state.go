@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/albionmarketgg/dataclient/internal/config"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/config"
 )
 
 // Character is a detected in-game character (from the Join packet).

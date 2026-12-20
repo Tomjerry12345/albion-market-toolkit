@@ -1,5 +1,7 @@
 package photon
 
+import "fmt"
+
 // PacketStatus is the result of parsing one Photon packet.
 type PacketStatus int
 
@@ -52,6 +54,9 @@ type Parser struct {
 	// inspect, if set, is called for every parsed message including unknown
 	// codes that routing would drop. For packet-inspection tools.
 	inspect func(typ string, leadingCode byte, returnCode int16, params map[byte]any)
+	// debugf, if set, receives diagnostics about messages that could not be
+	// decoded (these are otherwise dropped silently).
+	debugf func(string)
 }
 
 // NewParser builds a parser dispatching to handler.
@@ -63,6 +68,20 @@ func NewParser(handler Handler) *Parser {
 // routing, so unknown codes are seen too.
 func (p *Parser) SetInspector(fn func(typ string, leadingCode byte, returnCode int16, params map[byte]any)) {
 	p.inspect = fn
+}
+
+// SetDebug installs a sink for decode-failure diagnostics.
+func (p *Parser) SetDebug(fn func(string)) { p.debugf = fn }
+
+func (p *Parser) dbg(kind string, err error, body []byte) {
+	if p.debugf == nil {
+		return
+	}
+	n := len(body)
+	if n > 48 {
+		n = 48
+	}
+	p.debugf(fmt.Sprintf("[debug] gagal decode %s: %v (panjang=%d, awal=%x)", kind, err, len(body), body[:n]))
 }
 
 // SetRemapper installs the wire→compiled translation applied before routing.
@@ -148,6 +167,7 @@ func (p *Parser) handleReliable(r *reader, commandLength int) PacketStatus {
 		return StatusInvalidHeader
 	}
 	if messageType == 131 {
+		p.dbg("pesan terenkripsi(131)", nil, body)
 		return StatusEncrypted
 	}
 	mr := newReader(body)
@@ -155,6 +175,7 @@ func (p *Parser) handleReliable(r *reader, commandLength int) PacketStatus {
 	case 2: // OperationRequest
 		req, err := mr.readOperationRequestBody()
 		if err != nil {
+			p.dbg("permintaan", err, body)
 			return StatusSuccess
 		}
 		if p.inspect != nil {
@@ -164,6 +185,7 @@ func (p *Parser) handleReliable(r *reader, commandLength int) PacketStatus {
 	case 3: // OperationResponse
 		resp, err := mr.readOperationResponseBody()
 		if err != nil {
+			p.dbg("respons", err, body)
 			return StatusSuccess
 		}
 		if p.inspect != nil {
@@ -173,6 +195,7 @@ func (p *Parser) handleReliable(r *reader, commandLength int) PacketStatus {
 	case 4: // Event
 		ev, err := mr.readEventDataBody()
 		if err != nil {
+			p.dbg("event", err, body)
 			return StatusSuccess
 		}
 		if p.inspect != nil {
@@ -295,9 +318,13 @@ func (r *reader) readEventDataBody() (eventData, error) {
 }
 
 // nested-value type codes 24/25/26
-func (r *reader) readOperationRequest() (operationRequest, error)   { return r.readOperationRequestBody() }
-func (r *reader) readOperationResponse() (operationResponse, error) { return r.readOperationResponseBody() }
-func (r *reader) readEventData() (eventData, error)                 { return r.readEventDataBody() }
+func (r *reader) readOperationRequest() (operationRequest, error) {
+	return r.readOperationRequestBody()
+}
+func (r *reader) readOperationResponse() (operationResponse, error) {
+	return r.readOperationResponseBody()
+}
+func (r *reader) readEventData() (eventData, error) { return r.readEventDataBody() }
 
 // ---- routing ----
 

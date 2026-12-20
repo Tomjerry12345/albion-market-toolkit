@@ -2,29 +2,21 @@ package handlers
 
 import (
 	"strconv"
-	"time"
 
-	"github.com/albionmarketgg/dataclient/internal/dispatch"
-	"github.com/albionmarketgg/dataclient/internal/locations"
-	"github.com/albionmarketgg/dataclient/internal/photon"
-	"github.com/albionmarketgg/dataclient/internal/state"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/dispatch"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/locations"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/photon"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/state"
 )
 
-// Session handles the Join response, establishing the local player's object id,
-// character name, and location. Market uploads are gated on a known location, so
-// without this location and player name stay unknown during live capture.
+// Session handles the Join response (sent when you log in or change zone):
+// it tells us the character name and the current location.
 type Session struct {
-	st   *state.State
-	feed FeedFunc
+	st *state.State
 }
 
 // NewSession builds the session handler.
-func NewSession(st *state.State, feed FeedFunc) *Session {
-	if feed == nil {
-		feed = func(CaptureEvent) {}
-	}
-	return &Session{st: st, feed: feed}
-}
+func NewSession(st *state.State) *Session { return &Session{st: st} }
 
 // Register attaches the Join handler to the dispatcher.
 func (s *Session) Register(d *dispatch.Dispatcher) {
@@ -46,7 +38,6 @@ func (s *Session) handleJoin(_ int16, _ string, p map[byte]any) {
 	if raw != "" {
 		name, _ := locations.Resolve(raw)
 		s.st.SetLocation(state.Location{ID: raw, Name: name})
-		s.feed(CaptureEvent{Time: time.Now(), Kind: "session", Detail: "entered " + name, Count: 1})
 	}
 }
 

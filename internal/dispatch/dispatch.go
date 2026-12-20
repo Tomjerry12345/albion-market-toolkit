@@ -4,7 +4,7 @@ package dispatch
 import (
 	"sync"
 
-	"github.com/albionmarketgg/dataclient/internal/photon"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/photon"
 )
 
 // EventFunc handles an event's parameter table.

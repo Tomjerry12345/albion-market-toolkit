@@ -10,9 +10,9 @@ import (
 	"github.com/gopacket/gopacket/layers"
 	"github.com/gopacket/gopacket/pcap"
 
-	"github.com/albionmarketgg/dataclient/internal/config"
-	"github.com/albionmarketgg/dataclient/internal/photon"
-	"github.com/albionmarketgg/dataclient/internal/state"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/config"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/photon"
+	"github.com/Tomjerry12345/albion-market-toolkit/internal/state"
 )
 
 // rescanInterval is how often the watchdog re-enumerates capture devices while
