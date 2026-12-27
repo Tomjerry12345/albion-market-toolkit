@@ -17,15 +17,17 @@ import (
 
 // PlanInput describes the plan and the stock already collected.
 type PlanInput struct {
-	Family    string  // family id: wood, ore, fiber, hide, rock
-	Tier      int     // 2..8
-	Target    int     // refined items you want to make
-	RawOwned  int     // raw items in stock
-	PrevOwned int     // refined items of the tier below in stock
-	RawCost   float64 // average silver paid per owned raw (0 = unknown)
-	PrevCost  float64 // average silver paid per owned lower refined (0 = unknown)
-	MountKg   float64 // carrying capacity of the mount for one trip (0 = do not work out trips)
-	Trips     int     // trips you are willing to make to fetch what is missing (default 1)
+	Family     string  // family id: wood, ore, fiber, hide, rock
+	Tier       int     // 2..8
+	Target     int     // refined items you want to make
+	RawOwned   int     // raw items in stock
+	PrevOwned  int     // refined items of the tier below in stock
+	RawCost    float64 // average silver paid per owned raw (0 = unknown)
+	PrevCost   float64 // average silver paid per owned lower refined (0 = unknown)
+	Bought     int     // refined items of the target already bought ready made
+	BoughtCost float64 // average silver paid per bought item (0 = use the current price)
+	MountKg    float64 // carrying capacity of the mount for one trip (0 = do not work out trips)
+	Trips      int     // trips you are willing to make to fetch what is missing (default 1)
 }
 
 // Plan verdicts.
@@ -89,6 +91,8 @@ type PlanResult struct {
 	Missing    []Missing `json:"missing"`
 	Estimated  bool      `json:"estimated"`
 
+	Bought       int     `json:"bought"`       // part of the target bought ready made
+	BoughtTotal  int64   `json:"boughtTotal"`  // silver paid for it
 	RevenueTotal int64   `json:"revenueTotal"` // Target x Revenue
 	FeeTotal     int64   `json:"feeTotal"`
 	BuyTotal     int64   `json:"buyTotal"`  // what is left to buy
@@ -160,6 +164,10 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 	}
 	keep := 1 - res.RRR
 	target := float64(in.Target)
+	bought := min(max(in.Bought, 0), in.Target)
+	res.Bought = bought
+	craft := in.Target - bought // what is still to be refined
+	toMake := float64(craft)
 
 	rawPrices, refPrices := price(res.RawID), price(res.RefID)
 	var prevPrices []CityPrice
@@ -167,9 +175,9 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 		prevPrices = price(res.PrevID)
 	}
 
-	res.Raw = planItem(res.RawID, units(target*keep*float64(rec.Raw)), in.Target*rec.Raw, in.RawOwned, in.RawCost, rawPrices, set)
+	res.Raw = planItem(res.RawID, units(toMake*keep*float64(rec.Raw)), craft*rec.Raw, in.RawOwned, in.RawCost, rawPrices, set)
 	if res.PrevID != "" {
-		res.Prev = planItem(res.PrevID, units(target*keep*float64(rec.Prev)), in.Target*rec.Prev, in.PrevOwned, in.PrevCost, prevPrices, set)
+		res.Prev = planItem(res.PrevID, units(toMake*keep*float64(rec.Prev)), craft*rec.Prev, in.PrevOwned, in.PrevCost, prevPrices, set)
 	} else {
 		res.Prev = PlanItem{BuyList: []Quote{}, NoData: []string{}}
 	}
@@ -201,7 +209,17 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 	res.Complete = res.Raw.Remaining == 0 && res.Prev.Remaining == 0
 	res.BuyTotal = res.Raw.Cost + res.Prev.Cost
 	res.StockExit = res.Raw.Exit + res.Prev.Exit
-	res.Capital = res.BuyTotal + res.StockExit
+	if bought > 0 {
+		if in.BoughtCost > 0 {
+			res.BoughtTotal = round(in.BoughtCost * float64(bought))
+		} else if q := buyQuote(refPrices, bought); q != nil {
+			res.BoughtTotal = q.Price * int64(bought)
+			res.Estimated = true
+		} else {
+			res.Missing = append(res.Missing, Missing{res.RefID, NeedOffer})
+		}
+	}
+	res.Capital = res.BuyTotal + res.StockExit + res.BoughtTotal
 
 	if len(res.Missing) > 0 {
 		res.Verdict = PlanNone
@@ -210,7 +228,7 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 	}
 
 	res.RevenueTotal = round(float64(res.Revenue) * target)
-	res.FeeTotal = round(fee * target)
+	res.FeeTotal = round(fee * toMake)
 	net := res.RevenueTotal - res.FeeTotal
 	res.Profit = net - res.Capital
 	if res.Capital > 0 {
@@ -228,7 +246,7 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 	if (res.Raw.Used == 0 || res.Raw.Basis > 0) && (res.Prev.Used == 0 || res.Prev.Basis > 0) && usedStock > 0 {
 		res.BasisKnown = true
 		res.BasisTotal = res.Raw.Basis + res.Prev.Basis
-		res.ProfitBasis = net - res.BuyTotal - res.BasisTotal
+		res.ProfitBasis = net - res.BuyTotal - res.BasisTotal - res.BoughtTotal
 	}
 
 	m := set.TargetMargin / 100
@@ -248,7 +266,7 @@ func Plan(set Settings, in PlanInput, price PriceFn) (PlanResult, error) {
 			return
 		}
 		rem := float64(it.Remaining)
-		rest := float64(otherBuy + res.StockExit)
+		rest := float64(otherBuy + res.StockExit + res.BoughtTotal)
 		it.Max = int64(math.Floor((float64(net) - rest) / rem))
 		it.Target = int64(math.Floor((float64(net)/(1+m) - rest) / rem))
 	}

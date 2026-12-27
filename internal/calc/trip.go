@@ -40,15 +40,43 @@ const (
 	LimitBudget = "budget" // out of silver
 )
 
+// Certainty that a cargo SELLS (the "Kepastian laku" badge). The worst of four
+// checks decides: share of the safe daily volume, days with sales, 24 h price
+// spread and age of the sell city's data.
+const (
+	TripSafeOK    = "ok"
+	TripSafeWarn  = "warn"
+	TripSafeRisky = "risky"
+
+	SafeShareOKPct   = 30.0 // units carried as % of the safe daily volume
+	SafeShareWarnPct = 60.0
+	SafeDaysOK       = 5 // days with sales, of the last SalesDays (7)
+	SafeDaysWarn     = 3
+	SafeSpreadOKPct  = 15.0 // (24 h high - low) / 24 h mean, in %
+	SafeSpreadWarn   = 35.0
+	SafeAgeOKSec     = 6 * 3600 // age of the sell city's data
+	SafeAgeWarnSec   = 24 * 3600
+)
+
 // TripInput is the request.
 type TripInput struct {
 	CapacityKg float64 // what one trip can carry
 	Budget     int64   // silver you bring; 0 = no limit
 	SellDays   float64 // days of sales a sell city may absorb (default 1)
-	MinTier    int     // default 2
-	MaxTier    int     // default 8
-	From, To   string  // fix the buy / sell city ("" = any)
-	Top        int     // rows in Rank (default 25)
+	// SellAvgDays > 0: the SELL price is the volume-weighted average of the
+	// newest SellAvgDays daily history points of the sell city, instead of the
+	// live order price (a day's price jumps around). Buying still walks the live
+	// orders. A city without history keeps its live price. 0 = live price.
+	SellAvgDays int
+	// VolShare > 0 makes the sales limit cautious: a sell city may take
+	// VolShare % of its SAFE daily volume (25th percentile of the last 7 days,
+	// days without sales count as 0) x SellDays. 0 = the old limit: 100 % of
+	// the median daily volume x SellDays.
+	VolShare float64
+	MinTier  int    // default 2
+	MaxTier  int    // default 8
+	From, To string // fix the buy / sell city ("" = any)
+	Top      int    // rows in Rank (default 25)
 }
 
 // TripLine is one cargo on one route.
@@ -77,11 +105,21 @@ type TripLine struct {
 	ProfitKg   float64 `json:"profitKg"`
 	MarginPct  float64 `json:"marginPct"`
 
-	Limit     string `json:"limit"`
-	Est       bool   `json:"est"`   // a price is a history estimate
-	Short     bool   `json:"short"` // a book could not cover every unit
-	PerDay    int64  `json:"perDay"`
-	HasVolume bool   `json:"hasVolume"`
+	Limit   string `json:"limit"`
+	Est     bool   `json:"est"`     // a price is a history estimate
+	SellAvg bool   `json:"sellAvg"` // the sell price is the history average
+
+	// Certainty that it sells (see TripSafeOK ...).
+	Safe       string   `json:"safe"`
+	SafeWhy    []string `json:"safeWhy"`    // failed checks: volume, share, days, spread, age
+	SafeDay    int64    `json:"safeDay"`    // safe units sold per day in the sell city
+	SharePct   float64  `json:"sharePct"`   // units carried as % of SafeDay
+	ActiveDays int      `json:"activeDays"` // days with sales in the last SalesDays
+	Spread24   float64  `json:"spread24"`   // 24 h price spread in %, -1 = unknown
+	AgeH       float64  `json:"ageH"`       // age of the sell city's data in hours, -1 = unknown
+	Short      bool     `json:"short"`      // a book could not cover every unit
+	PerDay     int64    `json:"perDay"`
+	HasVolume  bool     `json:"hasVolume"`
 }
 
 // TripRoute is a full load for one route.
@@ -112,6 +150,7 @@ type TripResult struct {
 	CapacityKg float64     `json:"capacityKg"`
 	Budget     int64       `json:"budget"`
 	SellDays   float64     `json:"sellDays"`
+	VolShare   float64     `json:"volShare"`
 	Candidates int         `json:"candidates"` // cargos that have any price at all
 	Cities     []string    `json:"cities"`
 	Rank       []TripLine  `json:"rank"`
@@ -149,6 +188,12 @@ type tripEval struct {
 	short     bool
 	perDay    int64
 	hasVol    bool
+	sellAvg   bool // net was priced from the history average
+
+	safeDay  int64   // 25th percentile of the daily volume (7 days)
+	active   int     // days with sales in that window
+	spread   float64 // 24 h price spread %, -1 = unknown
+	sellSeen int64   // when the sell price was seen (unix s), 0 = unknown
 }
 
 type tripEnv struct {
@@ -212,8 +257,15 @@ func (e *tripEnv) eval(c *tripCand, a, b string, n int) tripEval {
 	if sq == nil || sq.Price <= 0 {
 		return tripEval{}
 	}
-	ev.net = float64(sq.Price) * (1 - e.set.SellCost())
+	sellPrice := float64(sq.Price)
+	if e.in.SellAvgDays > 0 {
+		if avg, ok := histAvgPrice(e.dayPts(c.sellID, b), e.in.SellAvgDays); ok {
+			sellPrice, ev.sellAvg = avg, true
+		}
+	}
+	ev.net = sellPrice * (1 - e.set.SellCost())
 	ev.cost = cost
+	ev.sellSeen = sq.SeenAt
 	ev.sellBook = n - sq.Short
 	if sq.Short > 0 {
 		ev.short = true
@@ -221,11 +273,18 @@ func (e *tripEnv) eval(c *tripCand, a, b string, n int) tripEval {
 	if sq.Est > 0 || sq.Avg {
 		ev.est = true
 	}
-	pd, _, _, hv := medianPerDay(e.dayPts(c.sellID, b), e.now)
+	pts := e.dayPts(c.sellID, b)
+	pd, _, _, hv := medianPerDay(pts, e.now)
 	ev.perDay, ev.hasVol = pd, hv
+	ev.spread = spread24(onlyCity(e.ps(c.sellID), b))
 	ev.dayCap = -1
 	if hv {
-		ev.dayCap = int(math.Floor(float64(pd) * e.in.SellDays))
+		ev.safeDay, ev.active = safePerDay(pts)
+		base := float64(pd)
+		if e.in.VolShare > 0 {
+			base = float64(ev.safeDay) * e.in.VolShare / 100
+		}
+		ev.dayCap = int(math.Floor(base * e.in.SellDays))
 	}
 	ev.ok = true
 	return ev
@@ -271,8 +330,19 @@ func (e *tripEnv) line(c *tripCand, a, b string, u int, why string) (TripLine, b
 		CostUnit: costU, NetUnit: netU, ProfitUnit: netU - costU,
 		Cost: costU * int64(u), Revenue: netU * int64(u),
 		Limit: why, Est: ev.est, Short: ev.short, PerDay: ev.perDay, HasVolume: ev.hasVol,
+		SellAvg: ev.sellAvg,
 	}
 	l.Profit = l.Revenue - l.Cost
+	l.Safe, l.SafeWhy, l.SharePct = rateSafety(ev, u, e.now)
+	l.SafeDay, l.ActiveDays, l.Spread24 = ev.safeDay, ev.active, ev.spread
+	l.AgeH = -1
+	if ev.sellSeen > 0 {
+		age := e.now - ev.sellSeen
+		if age < 0 {
+			age = 0
+		}
+		l.AgeH = math.Round(float64(age)/360) / 10
+	}
 	if c.kg > 0 {
 		l.ProfitKg = math.Round(float64(l.ProfitUnit)/c.kg*10) / 10
 	}
@@ -368,7 +438,7 @@ func Trip(set Settings, in TripInput, price PriceFn, days func(id string) map[st
 	}
 	e := &tripEnv{set: set, in: in, price: price, days: days, now: now,
 		memo: map[string][]CityPrice{}, dayMemo: map[string]map[string][]DayPoint{}}
-	res := TripResult{CapacityKg: in.CapacityKg, Budget: in.Budget, SellDays: in.SellDays,
+	res := TripResult{CapacityKg: in.CapacityKg, Budget: in.Budget, SellDays: in.SellDays, VolShare: in.VolShare,
 		Cities: []string{}, Rank: []TripLine{}, Routes: []TripBrief{}}
 	cands := e.candidates()
 
@@ -584,4 +654,131 @@ func (e *tripEnv) fill(cands []*tripCand, evs []tripEval, a, b string) *TripRout
 		route.ProfitKg = math.Round(float64(route.Profit)/route.Kg*10) / 10
 	}
 	return route
+}
+
+// histAvgPrice is the volume-weighted average price (total silver / items sold)
+// over the newest `days` daily points. ok is false without any usable point.
+func histAvgPrice(pts []DayPoint, days int) (float64, bool) {
+	if len(pts) == 0 || days < 1 {
+		return 0, false
+	}
+	sorted := append([]DayPoint(nil), pts...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Day > sorted[j].Day }) // newest first
+	if len(sorted) > days {
+		sorted = sorted[:days]
+	}
+	var silver float64
+	var vol int64
+	for _, p := range sorted {
+		if p.Price <= 0 || p.Volume <= 0 {
+			continue
+		}
+		silver += p.Price * float64(p.Volume)
+		vol += p.Volume
+	}
+	if vol <= 0 {
+		return 0, false
+	}
+	return silver / float64(vol), true
+}
+
+// safePerDay is the cautious daily volume of a sell city: the 25th percentile of
+// the items sold per day over the SalesDays days that end at the newest point.
+// A day without sales counts as 0, so a market that trades only now and then
+// gets a low figure. active = how many of those days had any sale.
+func safePerDay(pts []DayPoint) (safe int64, active int) {
+	if len(pts) == 0 {
+		return 0, 0
+	}
+	newest := pts[0].Day
+	for _, p := range pts {
+		if p.Day > newest {
+			newest = p.Day
+		}
+	}
+	vols := make([]float64, SalesDays)
+	for _, p := range pts {
+		off := newest - p.Day
+		if off < 0 || off >= SalesDays || p.Volume <= 0 {
+			continue
+		}
+		if vols[off] == 0 {
+			active++
+		}
+		vols[off] += float64(p.Volume)
+	}
+	sort.Float64s(vols)
+	return int64(math.Round(percentile(vols, 0.25))), active
+}
+
+// spread24 is the price swing of the last 24 h in the city: (high - low) / mean,
+// in percent. -1 when the history has no usable range (a single point has none).
+func spread24(ps []CityPrice) float64 {
+	for _, p := range ps {
+		h := p
+		if p.H != nil {
+			h = *p.H
+		}
+		if h.Mean24 > 0 && h.Hi24 > h.Lo24 && h.Lo24 > 0 {
+			return round1(float64(h.Hi24-h.Lo24) / float64(h.Mean24) * 100)
+		}
+	}
+	return -1
+}
+
+// rateSafety says how sure it is that `units` sell in the sell city within the
+// day. The worst of the checks decides; why lists every check that was not OK.
+func rateSafety(ev tripEval, units int, now int64) (level string, why []string, sharePct float64) {
+	worst := 0
+	why = []string{}
+	bump := func(code string, lv int) {
+		if lv > 0 {
+			why = append(why, code)
+		}
+		if lv > worst {
+			worst = lv
+		}
+	}
+	if !ev.hasVol || ev.safeDay <= 0 {
+		bump("volume", 2) // no history of sales: nothing says it sells
+	} else {
+		sharePct = round1(float64(units) / float64(ev.safeDay) * 100)
+		switch {
+		case sharePct > SafeShareWarnPct:
+			bump("share", 2)
+		case sharePct > SafeShareOKPct:
+			bump("share", 1)
+		}
+	}
+	if ev.hasVol {
+		switch {
+		case ev.active < SafeDaysWarn:
+			bump("days", 2)
+		case ev.active < SafeDaysOK:
+			bump("days", 1)
+		}
+	}
+	if ev.spread >= 0 {
+		switch {
+		case ev.spread > SafeSpreadWarn:
+			bump("spread", 2)
+		case ev.spread > SafeSpreadOKPct:
+			bump("spread", 1)
+		}
+	}
+	if ev.sellSeen > 0 {
+		switch age := now - ev.sellSeen; {
+		case age > SafeAgeWarnSec:
+			bump("age", 2)
+		case age > SafeAgeOKSec:
+			bump("age", 1)
+		}
+	}
+	switch worst {
+	case 0:
+		return TripSafeOK, why, sharePct
+	case 1:
+		return TripSafeWarn, why, sharePct
+	}
+	return TripSafeRisky, why, sharePct
 }

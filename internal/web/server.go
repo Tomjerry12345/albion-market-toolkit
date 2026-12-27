@@ -54,6 +54,8 @@ func New(d Deps) http.Handler {
 	s.mux.HandleFunc("GET /api/search", s.search)
 	s.mux.HandleFunc("GET /api/orders/recent", s.ordersRecent)
 	s.mux.HandleFunc("GET /api/orders/item", s.ordersItem)
+	s.mux.HandleFunc("GET /api/craft", s.craftHandler)
+	s.mux.HandleFunc("GET /api/direct", s.directHandler)
 	s.mux.HandleFunc("GET /api/calc", s.calcHandler)
 	s.mux.HandleFunc("GET /api/plan", s.planHandler)
 	s.mux.HandleFunc("GET /api/mount", s.mountHandler)

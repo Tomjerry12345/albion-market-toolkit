@@ -21,21 +21,25 @@ type tripResponse struct {
 // with a limited carrying capacity, as a ranking (each cargo on its own best
 // route) and as a mixed load for one route. Query: mountKg / baseKg / gearKg
 // (capacity, like the plan), budget (silver, 0 = no limit), sellDays (days of
-// sales a sell city may absorb), minTier, maxTier, from, to (fix the cities),
+// sales a sell city may absorb), sellAvg (0 = sell at the live price, N = at the
+// history average of the newest N days), volShare (% of the safe daily volume a
+// sell city may take, default 25, 0 = old limit), minTier, maxTier, from, to (fix the cities),
 // top, src, plus the calculator's settings (enchant, station rate, bonus, focus,
 // premium, instant, avoid, fam).
 func (s *Server) tripHandler(w http.ResponseWriter, r *http.Request) {
 	src := planSource(r)
 	set := parseCalcSettings(r)
 	in := calc.TripInput{
-		CapacityKg: tripCapacity(r),
-		Budget:     int64(qfloat(r, "budget", 0, 0, 1e13)),
-		SellDays:   qfloat(r, "sellDays", 1, 0.1, 30),
-		MinTier:    qint(r, "minTier", 2, 2, 8),
-		MaxTier:    qint(r, "maxTier", 8, 2, 8),
-		From:       strings.TrimSpace(r.URL.Query().Get("from")),
-		To:         strings.TrimSpace(r.URL.Query().Get("to")),
-		Top:        qint(r, "top", 25, 1, 100),
+		CapacityKg:  tripCapacity(r),
+		Budget:      int64(qfloat(r, "budget", 0, 0, 1e13)),
+		SellDays:    qfloat(r, "sellDays", 1, 0.1, 30),
+		SellAvgDays: qint(r, "sellAvg", 0, 0, 30),
+		VolShare:    qfloat(r, "volShare", 25, 0, 100),
+		MinTier:     qint(r, "minTier", 2, 2, 8),
+		MaxTier:     qint(r, "maxTier", 8, 2, 8),
+		From:        strings.TrimSpace(r.URL.Query().Get("from")),
+		To:          strings.TrimSpace(r.URL.Query().Get("to")),
+		Top:         qint(r, "top", 25, 1, 100),
 	}
 	resp := tripResponse{Now: time.Now().Unix(), Source: src, Names: map[string]string{}}
 	resp.NamesLoaded = s.d.Names != nil && s.d.Names.Loaded()

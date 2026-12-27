@@ -1,6 +1,9 @@
 package calc
 
-import "math"
+import (
+	"math"
+	"sort"
+)
 
 // Hauling: how many trips with your mount it takes to carry what the plan still
 // has to buy (and the refined items it produces), and the largest target that
@@ -19,16 +22,23 @@ func UnitKg(tier int) float64 { return unitKg[tier] }
 // was given. Stock you already hold is assumed to be with you already, so only
 // what is still to be bought counts toward the trips to fetch it.
 type Haul struct {
-	MountKg    float64 `json:"mountKg"`      // capacity of one trip
-	Trips      int     `json:"trips"`        // trips you plan to make
-	RawKg      float64 `json:"rawKg"`        // weight of one raw
-	PrevKg     float64 `json:"prevKg"`       // weight of one lower refined (0 at T2)
-	RefKg      float64 `json:"refKg"`        // weight of one refined product
-	BuyKg      float64 `json:"buyKg"`        // weight of everything still to buy
-	BuyTrips   int     `json:"buyTrips"`     // trips needed to carry it
-	Fits       bool    `json:"fits"`         // BuyTrips <= Trips
-	MaxTarget  int     `json:"maxTarget"`    // largest target whose purchases fit in Trips trips (0: not even 1)
-	MaxCapped  bool    `json:"maxCapped"`    // MaxTarget hit the upper limit of the search
+	MountKg    float64 `json:"mountKg"`    // capacity of one trip
+	Trips      int     `json:"trips"`      // trips you plan to make
+	RawKg      float64 `json:"rawKg"`      // weight of one raw
+	PrevKg     float64 `json:"prevKg"`     // weight of one lower refined (0 at T2)
+	RefKg      float64 `json:"refKg"`      // weight of one refined product
+	BuyKg      float64 `json:"buyKg"`      // weight of everything still to buy
+	BuyTrips   int     `json:"buyTrips"`   // trips needed to carry it
+	Fits       bool    `json:"fits"`       // BuyTrips <= Trips
+	MaxTarget  int     `json:"maxTarget"`  // largest target whose purchases fit in Trips trips (0: not even 1)
+	MaxCapped  bool    `json:"maxCapped"`  // MaxTarget hit the upper limit of the search
+	MaxRawBuy  int     `json:"maxRawBuy"`  // raw units to buy for a full load (target = MaxTarget)
+	MaxPrevBuy int     `json:"maxPrevBuy"` // lower-refined units to buy for a full load
+	// Suggest is a target worth offering (0: none). It ignores stock while the
+	// plan fits, so filling in stock never brings up a new suggestion.
+	Suggest    int     `json:"suggest"`
+	SugRaw     int     `json:"sugRaw"`       // raw units to buy at Suggest
+	SugPrev    int     `json:"sugPrev"`      // lower-refined units to buy at Suggest
 	ProductKg  float64 `json:"productKg"`    // weight of the whole target once refined
 	ProductTrp int     `json:"productTrips"` // trips to carry the refined items to market
 }
@@ -63,25 +73,50 @@ func planHaul(in PlanInput, rec Recipe, keep float64, res PlanResult) *Haul {
 	h.ProductKg = float64(in.Target) * h.RefKg
 	h.ProductTrp = tripsFor(h.ProductKg, in.MountKg)
 
-	// Weight still to buy for a target of t refined items.
-	buyKg := func(t int) float64 {
-		raw := units(float64(t)*keep*float64(rec.Raw)) - in.RawOwned
+	// Units still to buy for a target of t refined items.
+	need := func(t int) (raw, prev int) {
+		t = max(t-in.Bought, 0) // bought items need no materials
+		raw = units(float64(t)*keep*float64(rec.Raw)) - in.RawOwned
 		if raw < 0 {
 			raw = 0
 		}
-		prev := 0
 		if rec.Prev > 0 {
 			prev = units(float64(t)*keep*float64(rec.Prev)) - in.PrevOwned
 			if prev < 0 {
 				prev = 0
 			}
 		}
+		return raw, prev
+	}
+	buyKg := func(t int) float64 {
+		raw, prev := need(t)
 		return float64(raw)*h.RawKg + float64(prev)*h.PrevKg
 	}
 	limit := in.MountKg*float64(trips) + 1e-9
+	// largest target that would fit if there were no stock at all
+	base := sort.Search(maxPlanTarget, func(i int) bool {
+		t := float64(max(i+1-in.Bought, 0)) * keep
+		kg := float64(units(t*float64(rec.Raw))) * h.RawKg
+		if rec.Prev > 0 {
+			kg += float64(units(t*float64(rec.Prev))) * h.PrevKg
+		}
+		return kg > limit
+	})
+	suggest := func() {
+		switch {
+		case h.Fits && in.Target < base:
+			h.Suggest = base
+		case !h.Fits && h.MaxTarget >= 1:
+			h.Suggest = h.MaxTarget
+		}
+		if h.Suggest > 0 {
+			h.SugRaw, h.SugPrev = need(h.Suggest)
+		}
+	}
 	lo, hi := 0, maxPlanTarget // largest t in [lo,hi] with buyKg(t) <= limit; buyKg never falls as t grows
 	if buyKg(hi) <= limit {
 		h.MaxTarget, h.MaxCapped = hi, true
+		suggest()
 		return h
 	}
 	for lo < hi {
@@ -93,5 +128,7 @@ func planHaul(in PlanInput, rec Recipe, keep float64, res PlanResult) *Haul {
 		}
 	}
 	h.MaxTarget = lo
+	h.MaxRawBuy, h.MaxPrevBuy = need(lo)
+	suggest()
 	return h
 }

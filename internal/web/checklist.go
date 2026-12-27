@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -82,7 +83,51 @@ func (s *Server) checklistHandler(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	for _, f := range calc.Families {
+	// consumables: the same answer, listing the ingredients and products of a kind
+	families := calc.Families
+	if kind := r.URL.Query().Get("craft"); kind != "" {
+		families = nil
+		var all []craftRecipe
+		if err := json.Unmarshal(craftRecipesJSON, &all); err != nil {
+			fail(w, err)
+			return
+		}
+		seen := map[string]bool{}
+		mats := checkFamily{ID: "mats", Name: "Bahan", Items: []checkItem{}}
+		prods := checkFamily{ID: "products", Name: "Hasil", Items: []checkItem{}}
+		add := func(f *checkFamily, id string) {
+			if seen[id] {
+				return
+			}
+			seen[id] = true
+			tier := 0
+			if len(id) > 1 && id[0] == 'T' {
+				tier = int(id[1] - '0')
+			}
+			it := checkItem{ID: id, Name: s.itemName(id), Tier: tier, Checked: map[string]int64{}}
+			if s.d.Names != nil {
+				if aid, ok := s.d.Names.Index(id); ok {
+					it.Known = true
+					for city, at := range checks[aid] {
+						it.Checked[city] = at
+					}
+				}
+			}
+			f.Items = append(f.Items, it)
+		}
+		for _, rec := range all {
+			if rec.Kind == kind && rec.Ench == ench {
+				for _, m := range rec.Mats {
+					add(&mats, m.ID)
+				}
+				add(&prods, rec.ID)
+			}
+		}
+		resp.Ench = 0
+		resp.Families = append(resp.Families, mats, prods)
+	}
+
+	for _, f := range families {
 		if len(want) > 0 && !want[f.ID] {
 			continue
 		}

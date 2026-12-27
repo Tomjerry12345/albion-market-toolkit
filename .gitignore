@@ -2,6 +2,7 @@
 *.db
 *.db-wal
 *.db-shm
+*.zip
 items.txt
 items.txt.tmp
 dist/

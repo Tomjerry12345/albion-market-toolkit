@@ -84,15 +84,17 @@ func tripCapacity(r *http.Request) float64 {
 func (s *Server) buildPlan(r *http.Request, price calc.PriceFn) planResponse {
 	set := parseCalcSettings(r)
 	in := calc.PlanInput{
-		Family:    strings.TrimSpace(r.URL.Query().Get("fam")),
-		Tier:      qint(r, "tier", 5, 2, 8),
-		Target:    qint(r, "target", 100, 1, 10_000_000),
-		RawOwned:  qint(r, "rawOwned", 0, 0, 100_000_000),
-		PrevOwned: qint(r, "prevOwned", 0, 0, 100_000_000),
-		RawCost:   qfloat(r, "rawCost", 0, 0, 1e9),
-		PrevCost:  qfloat(r, "prevCost", 0, 0, 1e9),
-		MountKg:   tripCapacity(r),
-		Trips:     qint(r, "trips", 1, 1, 50),
+		Family:     strings.TrimSpace(r.URL.Query().Get("fam")),
+		Tier:       qint(r, "tier", 5, 2, 8),
+		Target:     qint(r, "target", 100, 1, 10_000_000),
+		RawOwned:   qint(r, "rawOwned", 0, 0, 100_000_000),
+		PrevOwned:  qint(r, "prevOwned", 0, 0, 100_000_000),
+		RawCost:    qfloat(r, "rawCost", 0, 0, 1e9),
+		PrevCost:   qfloat(r, "prevCost", 0, 0, 1e9),
+		Bought:     qint(r, "bought", 0, 0, 10_000_000),
+		BoughtCost: qfloat(r, "boughtCost", 0, 0, 1e9),
+		MountKg:    tripCapacity(r),
+		Trips:      qint(r, "trips", 1, 1, 50),
 	}
 	resp := planResponse{Now: time.Now().Unix(), Source: planSource(r), Names: map[string]string{}}
 	resp.NamesLoaded = s.d.Names != nil && s.d.Names.Loaded()

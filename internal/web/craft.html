@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Craft consumable</title>
+<style>
+:root{color-scheme:light dark}body{font:14px system-ui,sans-serif;max-width:900px;margin:auto;padding:16px}
+label{display:inline-block;margin:0 12px 8px 0}input,select{font:inherit}input[type=number]{width:90px}
+table{border-collapse:collapse;width:100%;margin:12px 0}td,th{border-bottom:1px solid #8884;padding:4px 8px;text-align:right}
+td:first-child,th:first-child{text-align:left}.w{color:#c60}
+</style></head><body>
+<a href="/">← Kembali</a><h1>Craft consumable</h1>
+<label>Jenis <select id="kind"><option value="potion">Potion</option><option value="food">Food</option></select></label>
+<label>Item <select id="item"></select></label>
+<label>Jumlah craft <input id="n" type="number" value="10" min="1"></label><br>
+<label>Return rate % <input id="rrr" type="number" value="24.8" step="0.1" min="0" max="90"></label>
+<label>Biaya station per 1× craft <input id="fee" type="number" value="0" min="0"></label>
+<label>Jual <select id="mode"><option value="offer">Sell order</option><option value="request">Instan</option></select></label>
+<label><input id="prem" type="checkbox" checked> Premium</label>
+<label><input id="safe" type="checkbox" checked> Tanpa Caerleon</label>
+<p>Return rate: kota bonus 24,8% (Focus 47,9%), royal city lain 15,3% (Focus 43,5%). Bonus kota: potion di Brecilien, food di Caerleon.</p>
+<div id="out"></div>
+<script>
+const $=s=>document.querySelector(s),f=x=>Math.round(x).toLocaleString("id-ID");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+let list=[],data;
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
+function fill(){$("#item").innerHTML=list.filter(r=>r.kind==$("#kind").value).sort((a,b)=>a.tier-b.tier||a.id.localeCompare(b.id))
+ .map(r=>`<option value="${esc(r.id)}">T${r.tier}.${r.ench} ${esc(r.name||r.id)}</option>`).join("");load()}
+async function load(){const id=$("#item").value;try{const d=await get("/api/craft?id="+encodeURIComponent(id));if(id==$("#item").value){data=d;draw()}}catch(e){$("#out").textContent="Gagal memuat: "+e.message}}
+function draw(){if(!data)return;const R=data.recipe,n=+$("#n").value||0,keep=1-(+$("#rrr").value||0)/100;
+ const ok=id=>data.prices[id].filter(p=>!($("#safe").checked&&p.city=="Caerleon"));
+ let cost=n*((+$("#fee").value||0)+R.silver),missing=false;
+ const mats=R.mats.map(m=>{const best=ok(m.id).filter(p=>p.offer>0).sort((a,b)=>a.offer-b.offer)[0];
+  const need=Math.ceil(n*m.n*(m.ret?keep:1));if(best)cost+=need*best.offer;else missing=true;
+  return `<tr><td>${esc(m.name||m.id)}</td><td>${f(need)}</td><td>${best?esc(best.city)+(best.avg?" (history)":""):'<span class="w">belum ada harga</span>'}</td><td>${best?f(best.offer):"-"}</td><td>${best?f(need*best.offer):"-"}</td></tr>`}).join("");
+ const mode=$("#mode").value,tax=($("#prem").checked?.04:.08)+(mode=="offer"?.025:0),units=n*R.out;
+ const sells=ok(R.id).filter(p=>p[mode]>0).sort((a,b)=>b[mode]-a[mode]).map(p=>{const rev=units*p[mode]*(1-tax),profit=rev-cost;
+  return `<tr><td>${esc(p.city)}${p.avg?" (history)":""}</td><td>${f(p[mode])}</td><td>${p.vol24?f(p.vol24):"?"}</td><td>${missing?"-":f(profit)}</td><td>${missing||!cost?"-":(100*profit/cost).toFixed(1)+"%"}</td></tr>`}).join("");
+ $("#out").innerHTML=`<h2>Belanja bahan (hasil ${f(units)} item)</h2><table><tr><th>Bahan</th><th>Jumlah</th><th>Beli di</th><th>Harga</th><th>Total</th></tr>${mats}</table>
+ <p><b>Modal (bersih setelah return): ${f(cost)}</b>${missing?' <span class="w">— belum lengkap, buka market bahan yang belum ada harganya</span>':""}</p>
+ <h2>Jual hasil</h2>${sells?`<table><tr><th>Kota</th><th>Harga</th><th>Terjual 24 jam</th><th>Untung</th><th>Margin</th></tr>${sells}</table>`:'<p class="w">Belum ada harga jual. Buka market item ini di game.</p>'}
+ <p>Perkiraan: harga memakai order/rata-rata teratas, tanpa menghitung kedalaman stok. Modal awal saat belanja bisa lebih besar dari modal bersih.</p>`}
+$("#kind").onchange=fill;$("#item").onchange=load;
+for(const i of ["n","rrr","fee","mode","prem","safe"])$("#"+i).oninput=draw;
+get("/api/craft").then(d=>{list=d.recipes;fill()}).catch(e=>$("#out").textContent="Gagal memuat: "+e.message);
+setInterval(load,5000);
+</script></body></html>
