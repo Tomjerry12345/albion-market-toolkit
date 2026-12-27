@@ -2,7 +2,8 @@ name: Release
 
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths-ignore: ["**.md"]
 
 permissions:
   contents: write
@@ -10,6 +11,8 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      VERSION: v0.1.${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -45,7 +48,7 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          $name = "albion-market-toolkit-${{ github.ref_name }}-windows-x64"
+          $name = "albion-market-toolkit-${{ env.VERSION }}-windows-x64"
           New-Item -ItemType Directory -Path $name | Out-Null
           Copy-Item albion-market-toolkit.exe, start.cmd, get-items.cmd, LICENSE.md, README.md, README.id.md -Destination $name
           Compress-Archive -Path $name -DestinationPath "$name.zip"
@@ -55,4 +58,4 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" albion-market-toolkit-*.zip albion-market-toolkit-*.sha256 --generate-notes --title "${{ github.ref_name }}"
+        run: gh release create "${{ env.VERSION }}" albion-market-toolkit-*.zip albion-market-toolkit-*.sha256 --target "${{ github.sha }}" --generate-notes --title "${{ env.VERSION }}"
