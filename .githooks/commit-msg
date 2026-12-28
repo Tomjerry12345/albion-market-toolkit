@@ -1,0 +1,4 @@
+#!/bin/sh
+head -n 1 "$1" | grep -qE '^(feat|fix|refactor|test|docs|style|chore)(\([a-z0-9-]+\))?: .+|^(Merge|Revert) ' && exit 0
+echo "Format commit: tipe: deskripsi (feat, fix, refactor, test, docs, style, chore)"
+exit 1

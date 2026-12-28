@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Albion Market Toolkit</title>
+    <style>
+/*CSS*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <h1>Albion Market Toolkit</h1>
+        <div class="status" id="status">memuat…</div>
+        <button
+          id="langbtn"
+          class="langbtn"
+          type="button"
+          title="Switch language"
+        >
+          EN
+        </button>
+      </div>
+    </header>
+    <div id="banners"></div>
+    <nav class="views" id="views">
+      <button data-view="orders">Daftar order</button>
+      <button data-view="calc">Kalkulator untung</button>
+      <button data-view="plan">Rencana belanja</button>
+      <button data-view="trip">Muatan trip</button>
+      <button data-view="stab">Stabilitas margin</button>
+      <button data-view="chk">Cek history</button>
+    </nav>
+    <section class="card calcbar planbar" id="chkbar" hidden>
+      <label
+        >Kota
+        <select id="k-city">
+          <option value="auto">Kota saya sekarang (otomatis)</option>
+          <option value="all">Semua kota (matriks)</option>
+          <option>Thetford</option>
+          <option>Lymhurst</option>
+          <option>Bridgewatch</option>
+          <option>Caerleon</option>
+          <option>Martlock</option>
+          <option>Fort Sterling</option>
+          <option>Brecilien</option>
+        </select></label
+      >
+      <label
+        >Jenis bahan
+        <select id="k-fam">
+          <option value="">Semua</option>
+          <option value="wood">Kayu → Papan</option>
+          <option value="ore">Bijih → Batang logam</option>
+          <option value="fiber">Serat → Kain</option>
+          <option value="hide">Kulit mentah → Kulit</option>
+          <option value="rock">Batu → Balok batu</option>
+        </select></label
+      >
+      <label
+        >Enchant
+        <select id="k-ench">
+          <option value="0">.0 (normal)</option>
+          <option value="1">.1</option>
+          <option value="2">.2</option>
+          <option value="3">.3</option>
+          <option value="4">.4</option>
+        </select></label
+      >
+      <label
+        >Dianggap basi setelah (jam)
+        <input id="k-hours" type="number" min="0.25" step="0.25" value="3"
+      /></label>
+      <label class="chk"
+        ><input id="k-only" type="checkbox" /> Hanya yang perlu dicek</label
+      >
+    </section>
+    <section class="card calcbar planbar" id="tripbar" hidden>
+      <label
+        >Jenis bahan
+        <select id="t-fam">
+          <option value="">Semua</option>
+          <option value="wood">Kayu → Papan</option>
+          <option value="ore">Bijih → Batang logam</option>
+          <option value="fiber">Serat → Kain</option>
+          <option value="hide">Kulit mentah → Kulit</option>
+          <option value="rock">Batu → Balok batu</option>
+        </select>
+      </label>
+      <label
+        >Tier terendah
+        <select id="t-min">
+          <option value="2">T2</option>
+          <option value="3">T3</option>
+          <option value="4">T4</option>
+          <option value="5">T5</option>
+          <option value="6">T6</option>
+          <option value="7">T7</option>
+          <option value="8">T8</option>
+        </select>
+      </label>
+      <label
+        >Tier tertinggi
+        <select id="t-max">
+          <option value="2">T2</option>
+          <option value="3">T3</option>
+          <option value="4">T4</option>
+          <option value="5">T5</option>
+          <option value="6">T6</option>
+          <option value="7">T7</option>
+          <option value="8">T8</option>
+        </select>
+      </label>
+      <label
+        >Max Load mount (kg, angka dari tooltip mount, opsional)
+        <input
+          id="t-mount"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="mis. 1503"
+      /></label>
+      <label
+        >Kapasitas dasar karakter (kg)
+        <input id="t-base" type="number" min="0" step="1" value="50"
+      /></label>
+      <label
+        >Berat perlengkapan terpasang (kg)
+        <input id="t-gear" type="number" min="0" step="1" value="0"
+      /></label>
+      <label
+        >Modal (silver, kosong = tanpa batas)
+        <input id="t-budget" type="number" min="0" step="1000"
+      /></label>
+      <label
+        >Maksimal hari penjualan per kota
+        <input
+          id="t-days"
+          type="number"
+          min="0.1"
+          max="30"
+          step="0.5"
+          value="1"
+      /></label>
+      <label
+        >Porsi dari volume aman harian (%, 0 = tanpa batas porsi)
+        <input id="t-share" type="number" min="0" max="100" step="5" value="25"
+      /></label>
+      <label
+        >Harga jual
+        <select id="t-avg">
+          <option value="0">Order sekarang</option>
+          <option value="1">Rata-rata history 1 hari</option>
+          <option value="3">Rata-rata history 3 hari</option>
+          <option value="7">Rata-rata history 7 hari</option>
+          <option value="14">Rata-rata history 14 hari</option>
+        </select>
+      </label>
+      <label
+        >Kota beli
+        <select id="t-from" class="trip-city"></select>
+      </label>
+      <label
+        >Kota jual
+        <select id="t-to" class="trip-city"></select>
+      </label>
+      <label
+        >Sumber harga
+        <select id="t-src">
+          <option value="auto">Order, kosong pakai history</option>
+          <option value="orders">Hanya order aktif</option>
+          <option value="history">Hanya rata-rata history</option>
+        </select>
+      </label>
+    </section>
+    <section class="card calcbar planbar" id="stabbar" hidden>
+      <label
+        >Jenis bahan
+        <select id="s-fam">
+          <option value="">Semua</option>
+          <option value="wood">Kayu → Papan</option>
+          <option value="ore">Bijih → Batang logam</option>
+          <option value="fiber">Serat → Kain</option>
+          <option value="hide">Kulit mentah → Kulit</option>
+          <option value="rock">Batu → Balok batu</option>
+        </select>
+      </label>
+      <label
+        >Periode yang dilihat
+        <select id="s-days">
+          <option value="7">7 hari terakhir</option>
+          <option value="14">14 hari terakhir</option>
+          <option value="21">21 hari terakhir</option>
+          <option value="28">28 hari terakhir</option>
+        </select>
+      </label>
+      <label
+        >Lama kumpul bahan (hari)
+        <input id="s-hold" type="number" min="0" max="14" step="1" value="3"
+      /></label>
+    </section>
+    <section class="card calcbar planbar" id="planbar" hidden>
+      <label
+        >Nama rencana (opsional)
+        <input
+          id="p-name"
+          type="text"
+          maxlength="60"
+          placeholder="kosong = otomatis, mis. Kain T5 ×100"
+      /></label>
+      <label
+        >Jenis bahan
+        <select id="p-fam">
+          <option value="wood">Kayu → Papan</option>
+          <option value="ore">Bijih → Batang logam</option>
+          <option value="fiber">Serat → Kain</option>
+          <option value="hide">Kulit mentah → Kulit</option>
+          <option value="rock">Batu → Balok batu</option>
+        </select>
+      </label>
+      <label
+        >Tier
+        <select id="p-tier">
+          <option value="2">T2</option>
+          <option value="3">T3</option>
+          <option value="4">T4</option>
+          <option value="5">T5</option>
+          <option value="6">T6</option>
+          <option value="7">T7</option>
+          <option value="8">T8</option>
+        </select>
+      </label>
+      <label
+        >Enchant bahan
+        <select id="p-ench">
+          <option value="0">.0 (normal)</option>
+          <option value="1">.1</option>
+          <option value="2">.2</option>
+          <option value="3">.3</option>
+          <option value="4">.4</option>
+        </select>
+      </label>
+      <label
+        >Target hasil refined (jumlah)
+        <input id="p-target" type="number" min="1" step="1" value="100"
+      /></label>
+      <label class="chk"
+        ><input id="p-autoFit" type="checkbox" /> Target otomatis ikut muatan</label
+      >
+<div class="calcbar planbar mv" id="mv-stock">
+      <label
+        >Stok bahan mentah yang sudah dimiliki
+        <input id="p-rawOwned" type="number" min="0" step="1" value="0"
+      /></label>
+      <label id="p-prevOwned-w"
+        >Stok refined tier bawah yang sudah dimiliki
+        <input id="p-prevOwned" type="number" min="0" step="1" value="0"
+      /></label>
+      <label
+        >Sudah beli jadi (jumlah)
+        <input id="p-bought" type="number" min="0" step="1" value="0"
+      /></label>
+      <label
+        >Harga beli jadi per unit
+        <input id="p-boughtCost" type="number" min="0" step="any" value="0"
+      /></label>
+      <div class="lotbox" id="lot-raw">
+        <label
+          >Modal per mentah (opsional) — ketik <b>harga = jumlah</b>, Enter
+          <input
+            id="p-rawCostIn"
+            class="lot-in"
+            data-kind="raw"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            placeholder="mis. 98 = 999"
+        /></label>
+        <input id="p-rawCost" type="hidden" />
+        <div class="lotout" id="lotout-raw"></div>
+      </div>
+      <div class="lotbox" id="p-prevCost-w">
+        <label
+          >Modal per refined bawah (opsional) — <b>harga = jumlah</b>, Enter
+          <input
+            id="p-prevCostIn"
+            class="lot-in"
+            data-kind="prev"
+            type="text"
+            inputmode="text"
+            autocomplete="off"
+            placeholder="mis. 450 = 200"
+        /></label>
+        <input id="p-prevCost" type="hidden" />
+        <div class="lotout" id="lotout-prev"></div>
+      </div>
+</div>
+<div class="calcbar planbar mv" id="mv-haul">
+      <label
+        >Ox untuk angkut
+        <select id="p-mountTier">
+          <option value="">Manual (isi Max Load di bawah)</option>
+          <option value="4">T4 Adept's Ox</option>
+          <option value="5">T5 Expert's Ox</option>
+          <option value="6">T6 Master's Ox</option>
+          <option value="7">T7 Grandmaster's Ox</option>
+          <option value="8">T8 Elder's Ox</option>
+        </select></label
+      >
+      <label class="mt-f"
+        >Max Load ox tier itu (kg, dari game, tanpa pie)
+        <input
+          id="p-oxLoad"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="mis. 2237"
+      /></label>
+      <label class="mt-f"
+        >Makanan max load
+        <select id="p-pie">
+          <option value="0">Tidak makan</option>
+          <option value="10">Chicken Pie T3 (+10%)</option>
+          <option value="20">Goose Pie T5 (+20%)</option>
+          <option value="30">Pork Pie T7 (+30%)</option>
+        </select></label
+      >
+      <label class="mt-f"
+        >Bonus max load sepatu (kg, opsional)
+        <input id="p-shoeKg" type="number" min="0" step="1" placeholder="0"
+      /></label>
+      <label
+        >Max Load mount (kg, angka dari tooltip mount, opsional)
+        <input
+          id="p-mount"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="mis. 1503"
+      /></label>
+      <label
+        >Kapasitas dasar karakter (kg)
+        <input id="p-baseKg" type="number" min="0" step="1" value="50"
+      /></label>
+      <label
+        >Berat perlengkapan terpasang (kg)
+        <input id="p-gearKg" type="number" min="0" step="1" value="0"
+      /></label>
+      <label
+        >Jumlah trip belanja
+        <input id="p-trips" type="number" min="1" max="50" step="1" value="1"
+      /></label>
+</div>
+      <label
+        >Sumber harga
+        <select id="p-src">
+          <option value="auto">Order, kosong pakai history</option>
+          <option value="orders">Hanya order aktif</option>
+          <option value="history">Hanya rata-rata history</option>
+        </select>
+      </label>
+<div class="calcbar planbar mv" id="mv-ox">
+      <label
+        >Ox setelah pengantaran
+        <select id="p-oxOn">
+          <option value="0">Tidak dihitung</option>
+          <option value="1">Bandingkan jual ox vs Travel Planner</option>
+        </select>
+      </label>
+      <label class="ox-f"
+        >Tier ox
+        <select id="p-oxTier">
+          <option value="3">T3 Journeyman</option>
+          <option value="4">T4 Adept</option>
+          <option value="5">T5 Expert</option>
+          <option value="6">T6 Master</option>
+          <option value="7">T7 Grandmaster</option>
+          <option value="8">T8 Elder</option>
+        </select></label
+      >
+      <label class="ox-f"
+        >Ox ada di (kota pengantaran)
+        <select id="p-oxAt" class="ox-city"></select>
+      </label>
+      <label class="ox-f"
+        >Butuh ox lagi di
+        <select id="p-oxNext" class="ox-city"></select>
+      </label>
+      <label class="ox-f"
+        >Jumlah ox
+        <input id="p-oxQty" type="number" min="1" max="100" step="1" value="1"
+      /></label>
+      <label class="ox-f"
+        >Bobot item ox (kg)
+        <input id="p-oxKg" type="number" min="0" step="0.1" value="15.8"
+      /></label>
+      <label class="ox-f"
+        >Jarak Travel Planner
+        <select id="p-oxDist">
+          <option value="1">1 (kota kerajaan bersebelahan)</option>
+          <option value="2">2 (selain itu, atau lewat Brecilien)</option>
+        </select></label
+      >
+      <label class="ox-f"
+        >Biaya Planner dari game (opsional)
+        <input
+          id="p-oxTp"
+          type="number"
+          min="0"
+          step="1"
+          placeholder="kosong = perkiraan"
+      /></label>
+      <label class="ox-f"
+        >Pengali server
+        <input id="p-oxMult" type="number" min="0" step="0.01" value="1"
+      /></label>
+      <label class="ox-f"
+        >Faktor biaya item
+        <input id="p-oxFactor" type="number" min="0" step="0.1" value="1"
+      /></label>
+      <label class="ox-f"
+        >Waktu naik ox ke sana (menit, opsional)
+        <input id="p-oxRide" type="number" min="0" step="1"
+      /></label>
+      <label class="ox-f"
+        >Nilai waktu (silver / menit)
+        <input id="p-oxSilver" type="number" min="0" step="1"
+      /></label>
+</div>
+    </section>
+    <section class="card calcbar" id="calcbar" hidden>
+      <label class="calc-only"
+        >Sumber bahan mentah
+        <select id="c-gather">
+          <option value="1">
+            Hasil gather sendiri (dihargai harga jual terbaik)
+          </option>
+          <option value="0">Beli bahan di pasar (harga termurah)</option>
+        </select>
+      </label>
+      <label class="calc-only"
+        >Jumlah bahan mentah
+        <input id="c-qty" type="number" min="1" step="1" value="100"
+      /></label>
+      <label class="no-plan"
+        >Enchant bahan
+        <select id="c-ench">
+          <option value="0">.0 (normal)</option>
+          <option value="1">.1</option>
+          <option value="2">.2</option>
+          <option value="3">.3</option>
+          <option value="4">.4</option>
+        </select>
+      </label>
+      <label class="calc-only"
+        >Jenis bahan
+        <select id="c-fam">
+          <option value="">Semua</option>
+          <option value="wood">Kayu → Papan</option>
+          <option value="ore">Bijih → Batang logam</option>
+          <option value="fiber">Serat → Kain</option>
+          <option value="hide">Kulit mentah → Kulit</option>
+          <option value="rock">Batu → Balok batu</option>
+        </select>
+      </label>
+      <label
+        >Tarif station (silver / 100 nutrition)
+        <input id="c-rate" type="number" min="0" step="10" value="300"
+      /></label>
+      <label
+        >Bonus produksi harian
+        <select id="c-daily">
+          <option value="0">Tidak ada</option>
+          <option value="10">+10%</option>
+          <option value="20">+20%</option>
+        </select>
+      </label>
+      <label class="no-trip"
+        >Target untung minimum (%)
+        <input id="c-margin" type="number" min="0" step="1" value="10"
+      /></label>
+      <label class="chk"
+        ><input id="c-bonus" type="checkbox" checked /> Refine di kota
+        bonus</label
+      >
+      <label class="chk"
+        ><input id="c-focus" type="checkbox" /> Pakai focus</label
+      >
+      <label class="chk"
+        ><input id="c-premium" type="checkbox" checked /> Premium (pajak 4%,
+        bukan 8%)</label
+      >
+      <label class="chk"
+        ><input id="c-avoid" type="checkbox" /> Hindari Caerleon (hitung tanpa
+        kota itu)</label
+      >
+      <label class="chk calc-only"
+        ><input id="c-buyup" type="checkbox" /> Mentah tier atas dibeli (opsi
+        naik tier)</label
+      >
+      <label class="calc-only"
+        >Sumber harga
+        <select id="c-src">
+          <option value="both">Dua baris: order lalu history</option>
+          <option value="auto">Satu baris: order, kosong pakai history</option>
+          <option value="orders">Hanya order aktif</option>
+          <option value="history">Hanya rata-rata history</option>
+        </select>
+      </label>
+      <label
+        >Cara jual hasil
+        <select id="c-sell">
+          <option value="order">
+            Sell order di harga order jual terendah (+2,5% setup)
+          </option>
+          <option value="instant">Jual instan ke order beli tertinggi</option>
+        </select>
+      </label>
+    </section>
+    <div class="hint" id="calchint" hidden>
+      Harga diambil dari daftar order yang tampil (atau, bila order tidak
+      terbaca karena terenkripsi, dari rata-rata history: buka grafik harga item
+      di Market) saat Anda cari item di Market (order jual terendah dan order
+      beli tertinggi per kota). Keliling kota dan cari item bahan mentah serta
+      hasil refine-nya — tabel terisi sendiri. Klik baris untuk melihat
+      rincian.<br />Harga dari <b>history</b> hanyalah perkiraan konservatif:
+      untuk <b>beli</b> dipakai yang lebih tinggi antara titik terbaru dan
+      rata-rata 24 jam, untuk <b>jual</b> yang lebih rendah (history tidak
+      membedakan sisi jual dan beli). Order asli selalu didahulukan.<br />Tiga
+      pilihan per tier: <b>jual mentah</b> · <b>refine lalu jual refined</b> ·
+      <b>refine lalu dipakai membuat refined tier di atasnya</b> (kolom “naik
+      tier”; butuh juga harga bahan mentah dan refined satu tier di atasnya).
+    </div>
+    <div class="hint" id="planhint" hidden>
+      Setiap rencana disimpan sendiri-sendiri (lihat daftar di bawah); buat
+      rencana baru tanpa menimpa yang lama. Isi target dan stok yang sudah Anda
+      kumpulkan. Tab ini menghitung dengan <b>harga sekarang</b> apa yang masih
+      harus dibeli, <b>harga tertinggi yang masih layak</b> untuk tiap bahan,
+      dan apakah menyelesaikan rencana masih lebih baik daripada menjual stok.
+      Harga diambil dari order/history yang tertangkap — keliling kota dan cari
+      bahan mentah, refined tier bawah, dan hasil refine-nya agar angkanya
+      lengkap, lalu buka tab ini lagi tiap hari. Asumsi (station, return rate,
+      pajak, cara jual, target untung) memakai pengaturan yang sama dengan
+      Kalkulator. Isi <b>kapasitas mount</b> bila ingin tahu berapa kali trip
+      untuk mengangkut sisa belanja. Pilih <b>Ox setelah pengantaran</b> bila
+      Anda ingin tahu lebih murah mana setelah mengantar: <b>menjual ox</b> di
+      kota tujuan lalu membeli lagi di kota berikutnya,
+      <b>membawanya dengan Travel Planner</b>, atau naik sendiri. Biaya Planner
+      di sana <b>perkiraan</b> (bobot item × 150 × faktor × pengali server ×
+      jarak); angka paling pasti adalah harga yang tampil di Travel Planner
+      game, ketik di “Biaya Planner dari game”. Harga ox masuk saat Anda mencari
+      <code>T4_MOUNT_OX</code> (dst.) di Market.
+    </div>
+    <div class="hint" id="triphint" hidden>
+      Mencari apa yang paling banyak menghasilkan silver dalam satu kali trip.
+      Bahan berbeda bobotnya (T8 sekitar 5× T4), jadi yang dibandingkan adalah
+      untung per kg: muatan diisi dari untung per kg tertinggi sampai penuh.
+      Jumlah yang dibawa juga dibatasi stok order di kota beli, order beli di
+      kota jual, hari penjualan (terjual per hari × batas hari di atas), dan
+      modal. Tiga jenis muatan: jual mentah, jual refined, dan refine lalu jual
+      (bahan dibeli sebesar resep × (1 − return rate), dan bobot yang dihitung
+      adalah bobot bahan yang dibeli, bukan hasilnya). Harga memakai pengaturan
+      yang sama dengan Kalkulator (pajak, cara jual, station, return rate);
+      bahan selalu dibeli.
+    </div>
+    <div class="hint" id="stabhint" hidden>
+      Dihitung dari <b>history harga harian</b> yang tersimpan: margin refine
+      dibangun ulang untuk tiap hari lalu dinilai seberapa konsisten. Ini
+      menjawab “kalau hari ini untung, apakah besok masih untung?” dan “kalau
+      saya butuh beberapa hari untuk mengumpulkan bahan, apakah masih untung?”.
+      Data bertambah setiap kali Anda membuka <b>grafik harga</b> item di game —
+      pilih rentang waktu terpanjang, di beberapa kota, untuk bahan mentah,
+      refined tier bawah, dan hasil refine-nya.
+    </div>
+    <div class="hint" id="chkhint" hidden>
+      Menunjukkan <b>kapan terakhir Anda membuka grafik harga</b> tiap item di
+      tiap kota. <b>Belum dicek</b> = grafiknya belum pernah dibuka di kota itu;
+      <b>⚠ basi</b> = terakhir dibuka lebih lama dari batas jam di atas (atur
+      sendiri); <b>✓</b> = masih baru. Pada pilihan <b>Kota saya sekarang</b>,
+      daftar mengikuti kota tempat Anda berada di game, jadi begitu login di
+      kota lain langsung terlihat item mana yang belum dicek. Membuka grafik
+      harga sebuah item (rentang waktu mana pun) langsung mencatatnya, juga bila
+      grafiknya kosong.
+    </div>
+    <div class="tools" id="tools">
+      <div class="searchbox">
+        <input
+          id="q"
+          type="search"
+          placeholder="Cari item (nama atau ID, mis. T4_BAG)…"
+          autocomplete="off"
+        />
+        <div class="dropdown" id="dd" hidden></div>
+      </div>
+      <label class="sub"
+        >Kota
+        <select id="city">
+          <option value="">Semua kota</option>
+        </select>
+      </label>
+      <label class="sub" id="nwrap"
+        >Tampilkan
+        <select id="n">
+          <option>3</option>
+          <option>5</option>
+          <option>10</option>
+          <option>20</option>
+        </select>
+        order
+      </label>
+      <span class="pin" id="pin" hidden></span>
+    </div>
+    
+    <div id="craftbar" hidden><label>Mode<select id="cr-on"><option value="refine">Refining</option><option value="craft">Craft consumable</option></select></label>
+      <label>1. Mau buat apa?<select id="cr-kind"><option value="potion">Potion</option><option value="food">Food</option></select></label>
+      <label>2. Pilih item (T = tier, angka belakang = enchant)<select id="cr-item"></select></label>
+      
+      
+      <label>Biaya station sekali craft (lihat di game)<input id="cr-fee" type="number" value="0" min="0"></label>
+      
+      
+      
+      
+      
+      
+    </div>
+    <p class="hint" id="crafthint" hidden>Bonus kota: potion di Brecilien, food di Caerleon. Buka market di game untuk semua bahan dan hasilnya supaya harganya terisi.</p>
+    <main id="view"><div class="empty">Memuat…</div></main>
+    <footer>
+      Semua data hanya ada di komputer ini. Harga dalam silver. Di game, buka
+      Market lalu cari item — daftar order dan kalkulator terisi otomatis.
+    </footer>
+
+    <script>
+/*JS*/
+    </script>
+  </body>
+</html>
