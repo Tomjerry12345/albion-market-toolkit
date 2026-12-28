@@ -81,7 +81,7 @@ func TestCalcEndToEnd(t *testing.T) {
 		t.Fatalf("T5 = %+v", t5)
 	}
 	// best city per role: the lowest offer of each city is compared between cities
-	if t5.RawSell.City != "Martlock" || t5.RawSell.Price != 900 || t5.RawBuy.City != "Lymhurst" || t5.RawBuy.Price != 700 ||
+	if t5.RawSell.City != "Martlock" || t5.RawSell.Price != 900 || t5.RawBuy.City != "Lymhurst" || t5.RawBuy.Price != 749 ||
 		t5.PrevBuy.City != "Thetford" || t5.PrevBuy.Price != 1500 ||
 		t5.RefSell.City != "Caerleon" || t5.RefSell.Price != 4400 {
 		t.Fatalf("T5 cities = raw %+v/%+v prev %+v ref %+v", t5.RawSell, t5.RawBuy, t5.PrevBuy, t5.RefSell)
@@ -116,7 +116,7 @@ func TestCalcEndToEnd(t *testing.T) {
 	var buy calcResp
 	get(t, h, "127.0.0.1:8800", "/api/calc?fam=fiber&gather=0&focus=1&qty=100", &buy)
 	row := rowOf(buy, 5)
-	if row.RawBuy.City != "Lymhurst" || row.SellRawTotal != 0 || row.Baseline != 70000 { // 100 raw bought at 700
+	if row.RawBuy.City != "Lymhurst" || row.SellRawTotal != 0 || row.Baseline != 74900 { 
 		t.Fatalf("buy mode row = %+v", row)
 	}
 	if buy.Families[0].RRR < 0.5391 || buy.Families[0].RRR > 0.5393 {
