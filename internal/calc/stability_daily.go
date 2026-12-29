@@ -55,12 +55,15 @@ func DailyPrices(pts []HistPoint) map[string][]DayPoint {
 				best, bestN = ts, n
 			}
 		}
+		var use []HistPoint
+		for _, p := range ps {                      
+			if p.Quality == q && p.Timescale == best { 
+				use = append(use, p)                
+			}                                       
+		}                                 
 		type acc struct{ silver, amount int64 }
 		perDay := map[int64]*acc{}
-		for _, p := range ps {
-			if p.Quality != q || p.Timescale != best {
-				continue
-			}
+		for _, p := range dropOutliers(use) {
 			a := perDay[p.Ts/86400]
 			if a == nil {
 				a = &acc{}

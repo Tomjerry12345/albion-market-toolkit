@@ -283,3 +283,19 @@ func TestDailyPrices(t *testing.T) {
 		t.Fatalf("cities %v", got)
 	}
 }
+
+func TestDailyPricesDropsOutliers(t *testing.T) {
+	var pts []HistPoint
+	for i := int64(0); i < 10; i++ {
+		price := 98 + i%5
+		if i == 9 {
+			price = 10000
+		}
+		pts = append(pts, HistPoint{City: "Martlock", Quality: 1, Timescale: 1,
+			Ts: (100 + i) * 86400, Amount: 10, Silver: price * 10 * 10000})
+	}
+	got := DailyPrices(pts)["Martlock"]
+	if len(got) != 9 {
+		t.Fatalf("len = %d, mau 9 (hari outlier dibuang): %+v", len(got), got)
+	}
+}
