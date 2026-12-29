@@ -58,6 +58,7 @@ func HistoryPrices(pts []HistPoint) []CityPrice {
 			}
 		}
 		sort.Slice(use, func(i, j int) bool { return use[i].Ts > use[j].Ts })
+		use = dropOutliers(use)
 		var sum, vol, n, seen int64
 		for _, p := range use { // newest first
 			if n >= HistoryPoints || vol >= HistoryMinVolume {
@@ -151,5 +152,31 @@ func MergePrices(orders, hist []CityPrice) []CityPrice {
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].City < out[j].City })
+	return out
+}
+
+// dropOutliers removes points whose unit price is outside 1.5×IQR.
+// Input order is kept. Too few points or zero IQR: nothing is removed.
+func dropOutliers(pts []HistPoint) []HistPoint {
+	if len(pts) < 8 {
+		return pts
+	}
+	unit := func(p HistPoint) float64 { return float64(p.Silver) / float64(p.Amount) / 10000 }
+	prices := make([]float64, len(pts))
+	for i, p := range pts {
+		prices[i] = unit(p)
+	}
+	sort.Float64s(prices)
+	q1, q3 := percentile(prices, 0.25), percentile(prices, 0.75)
+	iqr := q3 - q1
+	if iqr <= 0 {
+		return pts
+	}
+	var out []HistPoint
+	for _, p := range pts {
+		if u := unit(p); u >= q1-1.5*iqr && u <= q3+1.5*iqr {
+			out = append(out, p)
+		}
+	}
 	return out
 }
